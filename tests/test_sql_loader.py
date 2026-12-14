@@ -120,3 +120,52 @@ def test_lab_histogram_constants_match_ddl():
     ddl = (ANALYTICS_DIR / "004_lab_summaries.sql").read_text(encoding="utf-8")
     assert f"width_bucket(l.value, b.lo, b.hi, {LAB_HISTOGRAM_BINS})" in ddl
     assert f"HAVING COUNT(*) >= {LAB_HISTOGRAM_MIN_RESULTS}" in ddl
+
+
+# ----------------------------------------------------------------- data quality
+QUALITY_QUERIES = [p.stem for p in (QUERY_DIR / "quality").glob("*.sql") if not p.stem.startswith("_")]
+
+
+def test_quality_queries_read_only_summaries():
+    assert {"checks", "table_counts", "reconciliation", "lab_parsing"} <= set(QUALITY_QUERIES)
+    for name in QUALITY_QUERIES:
+        code = "\n".join(line.split("--")[0] for line in read_sql(f"quality/{name}").splitlines())
+        assert not BIND.findall(code), name                       # no parameters
+        assert "analytics." in code, name
+        assert not re.search(r"\b(FROM|JOIN)\s+(public\.)?(lab_results|medications|admissions|patients|clinical_notes)\b", code, re.I), name
+        assert "public." not in code, name
+
+
+def test_quality_summary_has_no_row_level_columns():
+    ddl = (ANALYTICS_DIR / "005_data_quality.sql").read_text(encoding="utf-8")
+    final_select = ddl.split("SELECT area, check_key")[1]
+    assert "hadm_id" not in final_select and "subject_id" not in final_select
+
+
+# -------------------------------------------------------------------- transfers
+TRANSFER_QUERIES = [p.stem for p in (QUERY_DIR / "transfers").glob("*.sql") if not p.stem.startswith("_")]
+TRANSFER_PARAMS = {"admission_types", "min_admissions", "top_n", "duration_scope", "path_limit"}
+
+
+@pytest.mark.parametrize("name", TRANSFER_QUERIES)
+def test_transfer_queries_use_only_known_params(name):
+    sql = build_page_query("transfers", name, "admission_type = ANY(:admission_types)")
+    assert "{{" not in sql
+    assert set(BIND.findall(sql)) <= TRANSFER_PARAMS
+
+
+def test_transfer_queries_never_read_raw_transfers_table():
+    for path in (QUERY_DIR / "transfers").glob("*.sql"):
+        code = "\n".join(line.split("--")[0] for line in path.read_text(encoding="utf-8").splitlines())
+        assert not re.search(r"\b(FROM|JOIN)\s+(public\.)?transfers\b", code, re.I), path.name
+
+
+def test_transfer_constants_match_ddl():
+    from ehr_analytics.domain import (END_OF_RECORD, OTHER_UNITS, TRANSFER_PATH_LENGTH,
+                                      TRANSFER_PATH_MIN_ADMISSIONS)
+
+    ddl = (ANALYTICS_DIR / "006_transfer_summaries.sql").read_text(encoding="utf-8")
+    assert f"HAVING COUNT(*) >= {TRANSFER_PATH_MIN_ADMISSIONS}" in ddl
+    assert f"n_real <= {TRANSFER_PATH_LENGTH}" in ddl
+    assert f"'{END_OF_RECORD}'" in ddl
+    assert f"'{OTHER_UNITS}'" in (QUERY_DIR / "transfers" / "transitions.sql").read_text(encoding="utf-8")

@@ -40,6 +40,21 @@ pages = {
             title="Lab Results Analytics",
             icon=":material/biotech:",
         ),
+        st.Page(
+            "views/transfers.py",
+            title="Transfers & Journeys",
+            icon=":material/route:",
+        ),
+        st.Page(
+            "views/cohort.py",
+            title="Cohort Explorer",
+            icon=":material/groups:",
+        ),
+        st.Page(
+            "views/quality.py",
+            title="Data Quality & ETL",
+            icon=":material/fact_check:",
+        ),
     ],
     "Reference": [
         st.Page("views/methods.py", title="Methods & Privacy", icon=":material/policy:"),
@@ -53,13 +68,5 @@ with st.sidebar:
     st.caption(
         "MIMIC-derived admissions · PostgreSQL 18 · local only, read-only connection"
     )
-    st.divider()
-    st.caption("In development")
-    for upcoming in (
-        "Cohort Explorer",
-        "Transfers & Patient Journeys",
-        "Data Quality & ETL",
-    ):
-        st.markdown(f"<span class='upcoming'>{upcoming}</span>", unsafe_allow_html=True)
 
 navigation.run()

@@ -27,6 +27,8 @@ REF_LOOKUP = {}
 
 LAB_PATTERN = re.compile(r"^\s*LAB:\s*(.+?)\s*=\s*(.*?)\s*$", re.I | re.S)
 FLAG_PATTERN = re.compile(r"\s*\[flag=([^\]]*)\]\s*$", re.I)
+# The source writes a missing lab value as the literal text "nan" (optionally followed by units).
+MISSING_RESULT_PATTERN = re.compile(r"^nan(?:\s|$)", re.I)
 NUMBER_PATTERN = re.compile(
     r"^\s*([<>]=?)?\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)"
     r"(?:\s+(.*))?\s*$"
@@ -44,7 +46,11 @@ def parse_time(value):
 
 
 def normalize_drug_name(name):
-    return name.strip().lstrip(":").strip().title()
+    """Trim whitespace and a leading colon; keep the source casing.
+
+    Title-casing used to turn D5NS into 'D5Ns' and 110mcg into '110Mcg'.
+    """
+    return name.strip().lstrip(":").strip()
 
 
 def parse_med(text):
@@ -97,6 +103,18 @@ def parse_lab(text):
         "ref_range": ref_info.get("ref_range"),
         "derived_flag": ref_info.get("derived_flag"),
     }
+
+    if MISSING_RESULT_PATTERN.match(result_text):
+        # Not a text result: the source had no value. Keep the row (it records that the test
+        # happened) but do not store the placeholder as if it were a result.
+        return "LAB", {
+            **common,
+            "value": None,
+            "text_value": None,
+            "units": None,
+            "operator": None,
+            "result_type": "missing",
+        }
 
     if value_match:
         return "LAB", {

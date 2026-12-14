@@ -147,3 +147,16 @@ def test_empty_selection_returns_zeros_not_errors(test_engine):
     row = repo.fetch_kpis(test_engine, LabFilters(lab_names=("No such test",))).data.iloc[0]
     assert row["results"] == 0 and row["unique_tests"] == 0
     assert pd.notna(row["admissions"])
+
+
+def test_missing_result_type_counts_as_missing(test_engine):
+    """New preprocessing writes result_type='missing' (no text); the clean view must treat it as missing."""
+    from sqlalchemy import text
+    with test_engine.connect() as conn:
+        trans = conn.begin()
+        conn.execute(text("INSERT INTO lab_results (hadm_id, event_time, lab_name, result_type) "
+                          "VALUES (101, '2100-01-01 07:00', 'Sodium', 'missing')"))
+        row = conn.execute(text("SELECT is_missing FROM analytics.lab_results_clean "
+                                "WHERE result_type = 'missing'")).one()
+        trans.rollback()
+    assert row[0] is True

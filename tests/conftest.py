@@ -23,11 +23,11 @@ ROOT = Path(__file__).resolve().parents[1]
 PRODUCTION_DB = "ehr_analytics"
 
 PATIENTS = [
-    # subject_id, age, gender
-    (1, 25, "F"),
-    (2, 65, "M"),
-    (3, 91, "F"),     # capped anchor age
-    (4, None, None),  # missing demographics
+    # subject_id, age, gender, race, insurance
+    (1, 25, "F", "WHITE", "Medicare"),
+    (2, 65, "M", "BLACK/AFRICAN AMERICAN", "Private"),
+    (3, 91, "F", "HISPANIC/LATINO - DOMINICAN", "Medicaid"),     # capped anchor age
+    (4, None, None, "UNKNOWN", None),                            # missing demographics
 ]
 
 
@@ -96,8 +96,30 @@ LABS = [
     (106, "2100-03-02 00:00", "Lactate", 2.0, "", "abnormal", None, "numeric", None),            # blank unit
 ]
 
+# Transfers: (hadm_id, event_time, direction, careunit). Expected values are worked out in
+# tests/test_transfer_sql.py. 'UNKNOWN' IN rows are the end-of-record markers.
+ED, MED, MICU, END = "Emergency Department", "Medicine", "Medical Intensive Care Unit (MICU)", "UNKNOWN"
+TRANSFERS = [
+    # 101: ED 6 h -> Medicine 24 h -> MICU 24 h
+    (101, "2100-01-01 00:00", "IN", ED), (101, "2100-01-01 06:00", "OUT", ED),
+    (101, "2100-01-01 06:00", "IN", MED), (101, "2100-01-02 06:00", "OUT", MED),
+    (101, "2100-01-02 06:00", "IN", MICU), (101, "2100-01-03 06:00", "OUT", MICU),
+    (101, "2100-01-03 06:00", "IN", END),
+    # 103: ED 12 h -> Medicine 228 h
+    (103, "2100-01-01 00:00", "IN", ED), (103, "2100-01-01 12:00", "OUT", ED),
+    (103, "2100-01-01 12:00", "IN", MED), (103, "2100-01-11 00:00", "OUT", MED),
+    (103, "2100-01-11 00:00", "IN", END),
+    # 106: Medicine 48 h
+    (106, "2100-03-01 00:00", "IN", MED), (106, "2100-03-03 00:00", "OUT", MED),
+    (106, "2100-03-03 00:00", "IN", END),
+    # 102 (URGENT): ED 0 h (a zero-length stay is valid)
+    (102, "2100-02-01 08:00", "IN", ED), (102, "2100-02-01 08:00", "OUT", ED),
+    (102, "2100-02-01 08:00", "IN", END),
+]
+
 ANALYTICS_DDL = (
     "001_schema_and_views.sql", "002_medication_summaries.sql", "003_grants.sql", "004_lab_summaries.sql",
+    "005_data_quality.sql", "006_transfer_summaries.sql",
 )
 
 
@@ -152,8 +174,9 @@ def test_engine():
         )
         conn.exec_driver_sql((ROOT / "sql" / "schema.sql").read_text(encoding="utf-8"))
         conn.execute(
-            text("INSERT INTO patients (subject_id, age, gender) VALUES (:s, :a, :g)"),
-            [{"s": s, "a": a, "g": g} for s, a, g in PATIENTS],
+            text("INSERT INTO patients (subject_id, age, gender, race, insurance) "
+                 "VALUES (:s, :a, :g, :r, :i)"),
+            [{"s": s, "a": a, "g": g, "r": r, "i": i} for s, a, g, r, i in PATIENTS],
         )
         conn.execute(
             text(
@@ -181,6 +204,10 @@ def test_engine():
                 {"h": h, "t": ts(t), "n": n, "v": v, "u": u, "f": f, "tv": tv, "rt": rt, "op": op}
                 for h, t, n, v, u, f, tv, rt, op in LABS
             ],
+        )
+        conn.execute(
+            text("INSERT INTO transfers (hadm_id, event_time, direction, careunit) VALUES (:h, :t, :d, :u)"),
+            [{"h": h, "t": ts(t), "d": d, "u": u} for h, t, d, u in TRANSFERS],
         )
         # Build the same analytics objects the real database uses.
         for name in ANALYTICS_DDL:

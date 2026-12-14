@@ -8,7 +8,7 @@ A local, privacy-conscious pipeline and dashboard for MIMIC-derived electronic h
 2. **Load** them into a PostgreSQL database (about 200k patients, 490k admissions, 27M lab results, 33M medication events).
 3. **Explore** the data in a multipage Streamlit dashboard where every number comes from a visible SQL query.
 
-> **Status: work in progress.** Three dashboard pages are finished (Hospital Overview, Medication Analytics, Lab Results Analytics). Three more are planned but not built yet. See [Project status](#project-status).
+> **Status: work in progress.** All six dashboard pages are built (Hospital Overview, Medication Analytics, Lab Results Analytics, Transfers & Patient Journeys, Data Quality & ETL, Patient Cohort Explorer). Some details are still unfinished. See [Project status](#project-status).
 
 ## Safety and privacy first
 
@@ -63,27 +63,28 @@ The queries use CTEs, window functions (`ROW_NUMBER`, `FIRST_VALUE`), `FILTER (W
 | **Hospital Overview** | admissions, length of stay, admission types, discharge destinations, anchor-age groups | done |
 | **Medication Analytics** | top drugs, orders vs stops, utilization, drug explorer (routes, spelling variants), co-ordering pairs and lift | done |
 | **Lab Results Analytics** | most common tests, results by day of stay and year, value distributions, flag and value-type breakdown | done |
+| **Transfers & Patient Journeys** | busiest care units, hours per stay, where patients go next (flow heatmap), most common journeys, units visited per admission | done |
+| **Data Quality & ETL** | rows loaded, 31 automated data-quality checks (with where each problem comes from), summaries-vs-source reconciliation, lab parsing outcomes, known preprocessing issues | done |
+| **Patient Cohort Explorer** | combine gender, age, race (grouped), insurance, admission type and discharge filters; compare the cohort with all admissions (mix, stay length, in-hospital deaths) | done |
 | **Methods & Privacy** | definitions, disclosure controls, security notes, known data quirks | done |
-| Patient Cohort Explorer | filter a cohort and see aggregate statistics | planned |
-| Transfers & Patient Journeys | care-unit flow and time per unit | planned |
-| Data Quality & ETL Monitoring | the data issues listed below, as a monitoring page | planned |
 
 ## Project status
 
 In progress or not done yet:
 
-- The **three planned pages** above are not built. The sidebar lists them as "In development".
+- The **Patient Cohort Explorer** runs live queries (no summary tables) over demographics and admission fields only. It does not yet filter by diagnoses, labs or medications, because those need summaries that have not been built.
 - **Privacy rules are provisional.** They have not been formally reviewed.
 - **Lab medians ignore the dashboard filters** (precomputed over all admissions), and the lab day-of-stay and histogram views ignore the year filter.
-- **Preprocessing issues found but not fixed** in `src/format.py` (see below). Fixing them means rerunning the preprocessing and import, which has deliberately not been done.
+- **Preprocessing was fixed and the data reloaded.** `src/format.py` now stores the source's `nan` lab results as result type `missing` and keeps drug-name casing (`tests/test_format.py`). The remaining preprocessing notes (exact-duplicate removal, case-variant lab names) are listed on the Data Quality page.
 - No screenshots yet. They should be made from synthetic data.
 
 ### Known data quirks (found in the source file)
 
 - **Every lab is flagged "abnormal"** (27.2M of 27.2M), so an abnormal rate cannot be computed. The dashboard reports it as "Not estimable".
-- **About 578,000 lab results are the literal text `nan`**, a missing value written as text. The summaries count them as *missing results*, not text findings.
+- **About 578,000 lab results have no value** (the source wrote the text `nan`). They are stored as result type `missing` and counted as *missing results*, not text findings.
 - **Lab names that differ only by capitalisation are merged** in the summaries (for example "Mesothelial cells" and "Mesothelial Cells").
-- **Drug names were title-cased** by `format.py`, so some read oddly (`D5Ns` for D5NS). The dashboard shows them as stored.
+- **Drug names keep the source casing.** An earlier version of `format.py` title-cased them (`D5Ns` for D5NS); this was fixed and the data reloaded.
+- **Patient demographics are first/last-wins per batch.** A few patients (about 9 in 200,000) have different race, insurance or marital status on different admissions in the source; the loader keeps one of them, and which one can depend on the batch size.
 - 132 admissions lack admit/discharge times and 157 have a discharge before admission. They are excluded from length-of-stay statistics only and are never modified or deleted.
 - MIMIC shifts dates per patient, so calendar years are not real. Day of stay is the meaningful time axis.
 
@@ -117,6 +118,8 @@ psql -d ehr_analytics -f sql/analytics/001_schema_and_views.sql
 psql -d ehr_analytics -f sql/analytics/002_medication_summaries.sql
 psql -d ehr_analytics -f sql/analytics/003_grants.sql
 psql -d ehr_analytics -f sql/analytics/004_lab_summaries.sql   # about 12 minutes
+psql -d ehr_analytics -f sql/analytics/005_data_quality.sql    # Data Quality page
+psql -d ehr_analytics -f sql/analytics/006_transfer_summaries.sql  # Transfers & Journeys page
 ```
 
 Put the `ehr_dashboard` password in `.env` as `DASHBOARD_DB_PASSWORD`. Summary files can be rebuilt with the `refresh_*` and `drop_lab_summaries.sql` scripts.

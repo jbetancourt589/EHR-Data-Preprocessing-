@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS lab_results (
     flag          TEXT,               -- source flag, e.g. abnormal indicator
     ref_range     TEXT,               -- currently always NULL (no reference source)
     text_value    TEXT,               -- non-numeric results, kept verbatim for QA
-    result_type   TEXT,               -- 'numeric' | 'text'
+    result_type   TEXT,               -- 'numeric' | 'text' | 'missing' (source wrote 'nan', no value)
     operator      TEXT,               -- '<', '>', '<=', '>=' for censored values, else NULL
     derived_flag  TEXT                -- currently always NULL
 );
