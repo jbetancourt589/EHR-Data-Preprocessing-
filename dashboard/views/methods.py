@@ -5,7 +5,13 @@ from __future__ import annotations
 import streamlit as st
 
 from components.ui import page_header
-from ehr_analytics.domain import ANCHOR_AGE_NOTE, LAB_QUIRKS_NOTE, LOS_HISTOGRAM_CAP_DAYS
+from ehr_analytics.domain import (
+    ANCHOR_AGE_NOTE,
+    COHORT_NOTE,
+    LAB_QUIRKS_NOTE,
+    LOS_HISTOGRAM_CAP_DAYS,
+    TRANSFER_NOTE,
+)
 from ehr_analytics.privacy import ROUNDING_BASE, SMALL_CELL_THRESHOLD, STATISTIC_MIN_N
 
 page_header(
@@ -86,6 +92,37 @@ with col_left:
     st.markdown(LAB_QUIRKS_NOTE)
 
 with col_right:
+    st.subheader("Transfer definitions", anchor=False)
+    st.markdown(TRANSFER_NOTE)
+    st.markdown(
+        """
+- **Journeys** keep only routes taken by at least 11 admissions of one admission
+  type; rarer routes are never stored.
+- **Hours per stay** need at least 30 stays, and several selected admission types
+  fall back to the all-types figures because quartiles cannot be added.
+"""
+    )
+    st.subheader("Cohort definitions", anchor=False)
+    st.markdown(COHORT_NOTE)
+    st.markdown(
+        """
+- Cohort queries run **live** on demographics and admission fields (no stored
+  summaries) and return only grouped counts.
+- **In-hospital death** = discharge destination recorded as DIED, out of
+  admissions with a recorded destination. It is not adjusted for age or illness.
+"""
+    )
+    st.subheader("Data-quality definitions", anchor=False)
+    st.markdown(
+        """
+- A **check** counts records affected out of records examined, using aggregate
+  summaries built once from the source tables (`sql/analytics/005_data_quality.sql`).
+- **Kind** says where a problem comes from: *in the source file*, *from
+  preprocessing*, *not an error* (no related records), or *worth knowing*.
+- **Summaries vs source** compares the totals inside the dashboard's summaries
+  with the loaded row counts; a mismatch means a summary is stale.
+"""
+    )
     st.subheader("Disclosure controls", anchor=False)
     st.markdown(
         f"""

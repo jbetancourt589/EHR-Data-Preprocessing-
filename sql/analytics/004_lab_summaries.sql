@@ -65,7 +65,8 @@ SELECT
     l.flag,
     l.result_type,
     l.operator,
-    (l.result_type IS DISTINCT FROM 'numeric' AND l.text_value ~* '^\s*nan(\s|$)') AS is_missing
+    (l.result_type = 'missing'
+     OR (l.result_type IS DISTINCT FROM 'numeric' AND l.text_value ~* '^\s*nan(\s|$)')) AS is_missing
 FROM public.lab_results AS l
 JOIN analytics.lab_name_map AS m ON m.raw_name = l.lab_name;
 

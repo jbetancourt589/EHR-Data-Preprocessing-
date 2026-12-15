@@ -100,17 +100,102 @@ LAB_FLAG_NOTE = (
 LAB_QUIRKS_NOTE = (
     "**Known data quirks (found in the source file, not created by the dashboard):** "
     "(1) Every lab is flagged 'abnormal', so no abnormal rate can be computed. "
-    "(2) About 578,000 results (≈2% of all labs) are the literal text 'nan' (e.g. "
-    "'nan nan'): the source wrote a missing value as text. They are counted separately as "
+    "(2) About 578,000 results (≈2% of all labs) have no value: the source wrote the text 'nan'. "
+    "Preprocessing now stores them as result type 'missing'; they are counted separately as "
     "**missing results** and are never treated as text findings. "
     "(3) Lab names that differ only by capitalisation (e.g. 'Mesothelial cells' vs "
     "'Mesothelial Cells') are merged into the most frequent spelling. "
-    "(4) Drug names on the Medication page were title-cased during preprocessing, "
-    "so some read oddly (e.g. 'D5Ns' for D5NS); they are shown as stored."
+    "(4) Drug names keep the casing of the source file (an earlier preprocessing version "
+    "title-cased them, producing names such as 'D5Ns'; this was fixed and the data reloaded)."
 )
 
 LAB_DATE_NOTE = (
     "MIMIC shifts every patient's dates by a random offset for de-identification, "
     "so years (2105–2214) are not real calendar years. **Day of stay** is "
     "unaffected by the shift and is the meaningful time axis."
+)
+
+# ------------------------------------------------------------------ data quality
+# Analytics objects the Data Quality page needs (sql/analytics/005_data_quality.sql).
+QUALITY_ANALYTICS_OBJECTS: tuple[str, ...] = (
+    "analytics.dq_table_counts",
+    "analytics.dq_checks",
+    # the reconciliation and lab-parsing cards also read the lab summaries
+    "analytics.lab_cell",
+    "analytics.lab_day_counts",
+    "analytics.lab_admission_profile",
+)
+
+# Where a data problem comes from (the `kind` column of analytics.dq_checks).
+QUALITY_KINDS = {
+    "source": "In the source file",
+    "etl": "From preprocessing",
+    "coverage": "Not an error (no related records)",
+    "info": "Worth knowing",
+}
+
+# Preprocessing issues found by auditing src/format.py and the loaded tables:
+# (issue, what happens, suggested fix). The first two were FIXED in src/format.py and the data reloaded.
+PREPROCESSING_ISSUES = (
+    ("Missing values written as text (fixed)",
+     "The source writes some missing lab values as the literal text 'nan'. They used to be kept as text results.",
+     "Fixed: format.py now stores them as result type 'missing', and the database was reloaded."),
+    ("Drug names altered by title-casing (fixed)",
+     "normalize_drug_name used str.title(), producing 'D5Ns' for D5NS and '110Mcg' for 110mcg.",
+     "Fixed: source casing is kept, and the database was reloaded."),
+    ("Lab names differing only by case",
+     "Names are compared exactly, so 'Mesothelial cells' and 'Mesothelial Cells' are separate tests.",
+     "Compare lab names case-insensitively. The summaries already merge them."),
+    ("Exact-duplicate events are dropped",
+     "Events with the same time, type and text are removed: 3,865,177 events in the last full run, almost all medication events (about 10% of them) and some microbiology rows; labs and transfers are barely affected. A genuine repeat in the same minute would be lost.",
+     "Kept as is. Whether these are repeats or artifacts cannot be told from the data; the effect is measured here so it is not a surprise."),
+    ("Every lab is flagged 'abnormal'",
+     "This comes from the source file, not format.py: the extract appears to hold only abnormal-flagged labs.",
+     "Cannot be fixed downstream. Obtain the full extract if an abnormal rate is needed."),
+)
+
+
+# --------------------------------------------------------------------- transfers
+# Analytics objects the Transfers page needs (sql/analytics/006_transfer_summaries.sql).
+TRANSFER_ANALYTICS_OBJECTS: tuple[str, ...] = (
+    "analytics.tr_unit_cell",
+    "analytics.tr_unit_duration",
+    "analytics.tr_transition",
+    "analytics.tr_path",
+    "analytics.tr_admission_profile",
+)
+
+END_OF_RECORD = "End of record"        # a stay with no following unit
+OTHER_UNITS = "Other units"            # destinations outside the busiest units
+TRANSFER_PATH_LENGTH = 4               # units shown per journey; matches n_real <= 4 in the DDL
+TRANSFER_PATH_MIN_ADMISSIONS = 11      # matches HAVING COUNT(*) >= 11 in analytics.tr_path
+UNITS_PER_ADMISSION_LABELS = ("1", "2", "3", "4", "5–6", "7+")
+
+TRANSFER_NOTE = (
+    "A **stay** is one transfer *in* to a care unit; it lasts until the next transfer in. "
+    "The last row of every admission has the unit name `UNKNOWN`: it marks the end of the "
+    "record rather than a place, so it is never counted as a unit and a stay followed by it is "
+    "shown as moving to *End of record*. **ICU** means any intensive-care unit, the CCU or a "
+    "surgical ICU. Journeys show the first four units. MIMIC shifts dates per patient, so only "
+    "durations and order are meaningful, never calendar dates."
+)
+
+
+# ------------------------------------------------------------------ cohort explorer
+# dimension key (as produced by sql/queries/cohort/composition.sql) -> display title
+COHORT_DIMENSIONS: dict[str, str] = {
+    "gender": "Gender",
+    "age_group": "Anchor age group",
+    "race_group": "Race / ethnicity (grouped)",
+    "insurance": "Insurance",
+    "admission_type": "Admission type",
+    "discharge_location": "Discharge destination",
+}
+
+COHORT_NOTE = (
+    "A **cohort** is every admission that matches all the selected filters; within one filter "
+    "the choices are OR-ed. Each chart compares the cohort with **all admissions**, so differences in "
+    "mix stand out. This describes who is in a group, not why: no filter here is a diagnosis, and "
+    "differences between groups are not evidence of cause. Race is shown in six broad groups because "
+    "the source has 32 detailed values, many too small to display. Anchor age is MIMIC's de-identified age."
 )

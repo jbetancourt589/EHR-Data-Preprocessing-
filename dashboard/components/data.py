@@ -15,10 +15,13 @@ import streamlit as st
 from sqlalchemy.engine import Engine
 
 from ehr_analytics.db import get_dashboard_engine
-from ehr_analytics.filters import LabFilters, MedicationFilters, OverviewFilters
+from ehr_analytics.filters import CohortFilters, LabFilters, MedicationFilters, OverviewFilters, TransferFilters
+from ehr_analytics.repositories import cohort as cohort_repo
 from ehr_analytics.repositories import labs as lab_repo
 from ehr_analytics.repositories import medications as medication_repo
 from ehr_analytics.repositories import overview as overview_repo
+from ehr_analytics.repositories import quality as quality_repo
+from ehr_analytics.repositories import transfers as transfer_repo
 
 CACHE_TTL = timedelta(hours=12)
 
@@ -215,3 +218,67 @@ def population_kpis() -> dict:
     """
     row = overview_bundle((), (), ())["results"]["kpis"].data.iloc[0]
     return {k: (None if v is None else float(v)) for k, v in row.items()}
+
+
+# ---------------------------------------------------------------------- quality
+@st.cache_data(ttl=timedelta(seconds=60), show_spinner=False)
+def quality_objects_missing() -> list[str]:
+    return quality_repo.missing_analytics_objects(dashboard_engine())
+
+
+@st.cache_data(ttl=CACHE_TTL, show_spinner=False)
+def quality_bundle() -> dict:
+    """All four Data Quality queries (small summary tables, no filters)."""
+    engine = dashboard_engine()
+    return _run_parallel({
+        "table_counts": lambda: quality_repo.fetch_table_counts(engine),
+        "checks": lambda: quality_repo.fetch_checks(engine),
+        "reconciliation": lambda: quality_repo.fetch_reconciliation(engine),
+        "lab_parsing": lambda: quality_repo.fetch_lab_parsing(engine),
+    })
+
+
+# -------------------------------------------------------------------- transfers
+@st.cache_data(ttl=timedelta(seconds=60), show_spinner=False)
+def transfer_objects_missing() -> list[str]:
+    return transfer_repo.missing_analytics_objects(dashboard_engine())
+
+
+@st.cache_data(ttl=CACHE_TTL, show_spinner=False)
+def transfer_bundle(admission_types: tuple[str, ...]) -> dict:
+    """Every Transfers & Patient Journeys query for one admission-type selection."""
+    filters = TransferFilters(admission_types)
+    engine = dashboard_engine()
+    return _run_parallel({
+        "kpis": lambda: transfer_repo.fetch_kpis(engine, filters),
+        "units": lambda: transfer_repo.fetch_units(engine, filters),
+        "durations": lambda: transfer_repo.fetch_unit_durations(engine, filters),
+        "transitions": lambda: transfer_repo.fetch_transitions(engine, filters),
+        "paths": lambda: transfer_repo.fetch_paths(engine, filters),
+    })
+
+
+def transfer_population() -> dict:
+    """Unfiltered KPI row (reuses the cached unfiltered bundle)."""
+    row = transfer_bundle(())["results"]["kpis"].data.iloc[0]
+    return {k: (None if v is None else float(v)) for k, v in row.items()}
+
+
+# ----------------------------------------------------------------------- cohort
+@st.cache_data(ttl=CACHE_TTL, show_spinner=False)
+def cohort_filter_options() -> dict[str, list[str]]:
+    return cohort_repo.fetch_filter_options(dashboard_engine())
+
+
+@st.cache_data(ttl=CACHE_TTL, show_spinner=False)
+def cohort_bundle(genders: tuple[str, ...], age_groups: tuple[str, ...], race_groups: tuple[str, ...],
+                  insurances: tuple[str, ...], admission_types: tuple[str, ...],
+                  discharge_locations: tuple[str, ...]) -> dict:
+    """The three cohort queries for one filter combination (run concurrently)."""
+    filters = CohortFilters(genders, age_groups, race_groups, insurances, admission_types, discharge_locations)
+    engine = dashboard_engine()
+    return _run_parallel({
+        "kpis": lambda: cohort_repo.fetch_kpis(engine, filters),
+        "composition": lambda: cohort_repo.fetch_composition(engine, filters),
+        "los_histogram": lambda: cohort_repo.fetch_los_histogram(engine, filters),
+    })
