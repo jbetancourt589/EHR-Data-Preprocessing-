@@ -8,7 +8,22 @@ A local, privacy-conscious pipeline and dashboard for MIMIC-derived electronic h
 2. **Load** them into a PostgreSQL database (about 200k patients, 490k admissions, 27M lab results, 33M medication events).
 3. **Explore** the data in a multipage Streamlit dashboard where every number comes from a visible SQL query.
 
-> **Status: work in progress.** All six dashboard pages are built (Hospital Overview, Medication Analytics, Lab Results Analytics, Transfers & Patient Journeys, Data Quality & ETL, Patient Cohort Explorer). Some details are still unfinished. See [Project status](#project-status).
+> **Status:** all six dashboard pages are built and run on the full dataset (Hospital Overview, Medication Analytics, Lab Results Analytics, Transfers & Patient Journeys, Data Quality & ETL, Patient Cohort Explorer). A new machine is set up with one command, `python setup_data.py` (see [SETUP.md](SETUP.md)). Remaining work is listed under [Project status](#project-status).
+
+### Data at a glance
+
+| Table | Rows loaded |
+|---|---:|
+| patients | 201,117 |
+| admissions | 491,699 |
+| lab_results | 27,241,023 |
+| medications (orders and stops) | 32,836,667 |
+| transfers | 3,117,189 |
+| clinical_notes | 1,326,988 |
+| microbiology | 1,347,189 |
+| **total** | **66,561,872** |
+
+Built from one MIMIC-derived file, `mimic_adm_timeline_text_train.jsonl.zst` (about 1.9 GB compressed).
 
 ## Safety and privacy first
 
@@ -22,6 +37,8 @@ A local, privacy-conscious pipeline and dashboard for MIMIC-derived electronic h
 You must hold the appropriate PhysioNet credentials to use MIMIC data. This project does not provide or redistribute it.
 
 ## Architecture
+
+`setup_data.py` runs this whole pipeline in order; each stage can also be run on its own.
 
 ```text
 Compressed MIMIC timelines (.jsonl.zst)           (local only, git-ignored)
@@ -70,13 +87,19 @@ The queries use CTEs, window functions (`ROW_NUMBER`, `FIRST_VALUE`), `FILTER (W
 
 ## Project status
 
-In progress or not done yet:
+Done:
 
-- The **Patient Cohort Explorer** runs live queries (no summary tables) over demographics and admission fields only. It does not yet filter by diagnoses, labs or medications, because those need summaries that have not been built.
+- All six pages, built and checked against the full dataset (summaries reconcile with the source tables).
+- One-command setup (`setup_data.py`) and a step-by-step guide (`SETUP.md`), tested from a fresh Python environment.
+- **Preprocessing fixes applied and the data reloaded.** `src/format.py` now stores the source's `nan` lab results as result type `missing` and keeps drug-name casing (`tests/test_format.py`). The reload was compared with the previous one: every table's row count matched, and row checksums differed only by those two fixes.
+- 266 automated tests passing (synthetic data, plus opt-in checks against the real database).
+
+Not done yet:
+
+- **No screenshots.** They should be made from a synthetic database, never real data.
 - **Privacy rules are provisional.** They have not been formally reviewed.
+- The **Patient Cohort Explorer** filters on demographics and admission fields only. Filtering by diagnoses, labs or medications needs summaries that have not been built.
 - **Lab medians ignore the dashboard filters** (precomputed over all admissions), and the lab day-of-stay and histogram views ignore the year filter.
-- **Preprocessing was fixed and the data reloaded.** `src/format.py` now stores the source's `nan` lab results as result type `missing` and keeps drug-name casing (`tests/test_format.py`). The remaining preprocessing notes (exact-duplicate removal, case-variant lab names) are listed on the Data Quality page.
-- No screenshots yet. They should be made from synthetic data.
 
 ### Known data quirks (found in the source file)
 
@@ -84,6 +107,7 @@ In progress or not done yet:
 - **About 578,000 lab results have no value** (the source wrote the text `nan`). They are stored as result type `missing` and counted as *missing results*, not text findings.
 - **Lab names that differ only by capitalisation are merged** in the summaries (for example "Mesothelial cells" and "Mesothelial Cells").
 - **Drug names keep the source casing.** An earlier version of `format.py` title-cased them (`D5Ns` for D5NS); this was fixed and the data reloaded.
+- **Exact-duplicate events are removed during preprocessing** (same time, type and text): 3,865,177 events, almost all medication events (about 10% of them) plus some microbiology rows. Genuine repeats cannot be told apart from duplicates, so this is documented rather than changed.
 - **Patient demographics are first/last-wins per batch.** A few patients (about 9 in 200,000) have different race, insurance or marital status on different admissions in the source; the loader keeps one of them, and which one can depend on the batch size.
 - 132 admissions lack admit/discharge times and 157 have a discharge before admission. They are excluded from length-of-stay statistics only and are never modified or deleted.
 - MIMIC shifts dates per patient, so calendar years are not real. Day of stay is the meaningful time axis.
@@ -143,7 +167,9 @@ Open http://localhost:8501. Pages whose summaries have not been built show a set
 pytest
 ```
 
-Unit and page tests run against a **synthetic** database named `ehr_analytics_test` (create it with `sql/admin/002_test_database.sql`). The tests refuse to run against any other database, and they never touch real data. Tests that need the synthetic database are skipped if it is missing. Opt-in checks against the real database: `RUN_LIVE_DB_TESTS=1 pytest tests/test_live_dashboard.py`.
+266 tests: SQL queries checked against hand-computed results, privacy rules, chart and presenter logic, headless runs of every dashboard page, and the preprocessing parsers.
+
+They run against a **synthetic** database named `ehr_analytics_test` (create it with `sql/admin/002_test_database.sql` on Windows, or `CREATE DATABASE ehr_analytics_test;` elsewhere). The tests refuse to run against any other database and never touch real data. Tests that need the synthetic database are skipped if it is missing. Opt-in checks against the real database: set `RUN_LIVE_DB_TESTS=1`, then run `pytest`.
 
 ## Repository layout
 
@@ -152,6 +178,7 @@ setup_data.py         one-command build: raw file -> database -> summaries (see 
 SETUP.md              step-by-step setup guide for a new machine
 Compressed Raw Data/  put the raw data file here (git-ignored except a short note)
 dashboard/            Streamlit app: app.py, views/ (pages), components/
+.streamlit/           Streamlit settings (binds to localhost only)
 src/ehr_analytics/    analytics package (db, filters, privacy, repositories, presenters, charts)
 src/format.py         raw timelines -> cleaned JSONL
 src/load_to_sql.py    JSONL -> PostgreSQL

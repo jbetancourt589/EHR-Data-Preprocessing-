@@ -47,7 +47,6 @@ git --version
 ```bash
 git clone https://github.com/jbetancourt589/EHR-Data-Preprocessing-.git
 cd EHR-Data-Preprocessing-
-git checkout feature/sql-analytics
 ```
 
 All the commands below are run from inside this `EHR-Data-Preprocessing-` folder.
