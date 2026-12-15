@@ -4,7 +4,8 @@
 
 # Raw and restricted MIMIC data
 Raw Data/
-Compressed Raw Data/
+Compressed Raw Data/*
+!Compressed Raw Data/PUT_DATA_HERE.md
 data/*
 !data/synthetic_sample.jsonl
 
@@ -38,3 +39,6 @@ build/
 # Temporary files
 *.log
 *.tmp
+
+# setup_data.py progress record (local)
+.setup_state.json

@@ -24,7 +24,8 @@ from db_connection import engine
 
 ROOT = Path(__file__).resolve().parent.parent
 INPUT_FILE = ROOT / "output.jsonl"
-BATCH_SIZE = 100  # Admissions per database transaction; increase cautiously later.
+BATCH_SIZE = 200  # Admissions per database transaction. Keep fixed: patient demographics that
+                  # differ between admissions resolve per batch, so changing it can change ~10 patients.
 PROGRESS_EVERY = 1000
 
 TABLE_COLUMNS = {

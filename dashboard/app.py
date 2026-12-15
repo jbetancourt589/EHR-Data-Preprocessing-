@@ -9,7 +9,15 @@ PostgreSQL as the read-only `ehr_dashboard` role.
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import streamlit as st
+
+# Make src/ importable so `pip install -e .` is optional.
+_SRC = str(Path(__file__).resolve().parents[1] / "src")
+if _SRC not in sys.path:
+    sys.path.insert(0, _SRC)
 
 st.set_page_config(
     page_title="EHR Clinical Analytics",

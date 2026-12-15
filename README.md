@@ -90,27 +90,32 @@ In progress or not done yet:
 
 ## Setup
 
-Requires Python 3.11 or newer and PostgreSQL (developed on 18).
+**Full step-by-step guide, including troubleshooting: [SETUP.md](SETUP.md).**
 
-```bash
-python -m venv .venv
-.venv\Scripts\activate            # Windows (use source .venv/bin/activate elsewhere)
-pip install -r requirements.txt
-pip install -e .
-copy .env.example .env             # then fill in YOUR passwords locally; never commit .env
-```
+### Quick start
 
-### Build the data (needs MIMIC access; slow)
+Requires Python 3.11 or newer, PostgreSQL (developed on 18), and your own credentialed access to the MIMIC-derived data file.
+
+1. Install the packages: `python -m venv .venv`, activate it, then `pip install -r requirements.txt`.
+2. Put `mimic_adm_timeline_text_train.jsonl.zst` in the `Compressed Raw Data/` folder.
+3. Copy `.env.example` to `.env` and replace the two `change-me` passwords (`.env` is git-ignored).
+4. Build everything with one command (2 to 4 hours; safe to re-run if interrupted):
+
+   ```bash
+   python setup_data.py                # or: python setup_data.py --sample 2000  (5-minute trial)
+   ```
+
+5. Start the dashboard: `streamlit run dashboard/app.py`, then open http://localhost:8501.
+
+### Manual setup (what `setup_data.py` does)
 
 ```bash
 python src/format.py               # compressed raw data -> output.jsonl (large, local only)
-psql -d ehr_analytics -f sql/schema.sql
+psql -d ehr_analytics -f sql/schema.sql   # after: CREATE DATABASE ehr_analytics;
 python src/load_to_sql.py          # import into PostgreSQL (batched, resumable)
 ```
 
-### Create the dashboard role and summaries
-
-Review each file first, then run as a PostgreSQL administrator:
+Then create the dashboard role and summaries. Review each file first, then run as a PostgreSQL administrator:
 
 ```bash
 psql -d ehr_analytics -f sql/admin/001_dashboard_role.sql     # then: \password ehr_dashboard
@@ -143,6 +148,9 @@ Unit and page tests run against a **synthetic** database named `ehr_analytics_te
 ## Repository layout
 
 ```text
+setup_data.py         one-command build: raw file -> database -> summaries (see SETUP.md)
+SETUP.md              step-by-step setup guide for a new machine
+Compressed Raw Data/  put the raw data file here (git-ignored except a short note)
 dashboard/            Streamlit app: app.py, views/ (pages), components/
 src/ehr_analytics/    analytics package (db, filters, privacy, repositories, presenters, charts)
 src/format.py         raw timelines -> cleaned JSONL
